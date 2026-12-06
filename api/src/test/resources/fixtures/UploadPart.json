@@ -5,5 +5,6 @@
   "created_at": 1719185911,
   "part_number": 1,
   "size": 5242880,
-  "etag": "d41d8cd98f00b204e9800998ecf8427e"
+  "etag": "d41d8cd98f00b204e9800998ecf8427e",
+  "upload_status": "pending"
 }

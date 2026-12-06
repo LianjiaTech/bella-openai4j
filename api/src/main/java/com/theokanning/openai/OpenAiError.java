@@ -1,5 +1,7 @@
 package com.theokanning.openai;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.theokanning.openai.upload.UploadPart;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -13,6 +15,17 @@ import lombok.NoArgsConstructor;
 public class OpenAiError {
 
     public OpenAiErrorDetails error;
+
+    /**
+     * 自动完成失败时，服务端返回的已上传分片。
+     */
+    public UploadPart part;
+
+    /**
+     * 自动完成失败时，服务端返回的上传会话状态。
+     */
+    @JsonProperty("upload_status")
+    public String uploadStatus;
 
     @Data
     @NoArgsConstructor

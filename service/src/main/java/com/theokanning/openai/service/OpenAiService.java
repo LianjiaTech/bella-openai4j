@@ -799,10 +799,45 @@ public class OpenAiService {
      * 请求同步执行，方法返回后调用方可以安全复用缓冲区。
      */
     public UploadPart addUploadPart(String uploadId, int partNumber, byte[] data, int offset, int byteCount) {
+        return addUploadPartInternal(uploadId, partNumber, data, offset, byteCount, null, null);
+    }
+
+    /**
+     * Add a Part and provide the total part count and byte count used for automatic completion.
+     */
+    public UploadPart addUploadPart(String uploadId, int partNumber, byte[] data,
+                                    Integer totalParts, Long totalBytes) {
+        return addUploadPartInternal(uploadId, partNumber, data, 0, data.length, totalParts, totalBytes);
+    }
+
+    /**
+     * Add a range of a byte buffer and provide the total part count and byte count used for automatic completion.
+     */
+    public UploadPart addUploadPart(String uploadId, int partNumber, byte[] data,
+                                    int offset, int byteCount, Integer totalParts, Long totalBytes) {
+        return addUploadPartInternal(uploadId, partNumber, data, offset, byteCount, totalParts, totalBytes);
+    }
+
+    private UploadPart addUploadPartInternal(String uploadId, int partNumber, byte[] data,
+                                     int offset, int byteCount, Integer totalParts, Long totalBytes) {
         RequestBody partNumberBody = RequestBody.create(MultipartBody.FORM, String.valueOf(partNumber));
+        RequestBody totalPartsBody = totalParts == null
+                ? null : RequestBody.create(MultipartBody.FORM, String.valueOf(totalParts));
+        RequestBody totalBytesBody = totalBytes == null
+                ? null : RequestBody.create(MultipartBody.FORM, String.valueOf(totalBytes));
         RequestBody dataBody = RequestBody.create(MediaType.parse("application/octet-stream"), data, offset, byteCount);
         MultipartBody.Part dataPart = MultipartBody.Part.createFormData("data", "data", dataBody);
-        return execute(api.addUploadPart(uploadId, partNumberBody, dataPart));
+        if (totalParts == null && totalBytes == null) {
+            return execute(api.addUploadPart(uploadId, partNumberBody, dataPart));
+        }
+        return execute(api.addUploadPart(uploadId, partNumberBody, totalPartsBody, totalBytesBody, dataPart));
+    }
+
+    /**
+     * Retrieve the current state of an Upload.
+     */
+    public Upload getUpload(String uploadId) {
+        return execute(api.getUpload(uploadId));
     }
 
     /**
@@ -857,6 +892,7 @@ public class OpenAiService {
      * Complements the Path variant for non-file sources (network streams, in-memory data, ...).
      * The request must carry a filename; its bytes field is filled from totalBytes when absent.
      * The stream is consumed but not closed by this method.
+     * The upload session is cancelled automatically when this method fails.
      *
      * @param totalBytes the total number of bytes the stream will provide
      * @return the completed Upload, whose {@code file} field holds the ready File object
@@ -874,22 +910,46 @@ public class OpenAiService {
         if (request.getBytes() == null) {
             request.setBytes(totalBytes);
         }
+        boolean autoComplete = Boolean.TRUE.equals(request.getAutoComplete());
+        long totalPartsLong = totalBytes / partSize + (totalBytes % partSize == 0 ? 0 : 1);
+        if (autoComplete && (totalBytes <= 0 || totalPartsLong > Integer.MAX_VALUE)) {
+            throw new IllegalArgumentException("auto-complete uploads require a positive byte count and at most "
+                    + Integer.MAX_VALUE + " parts");
+        }
+        Integer totalParts = autoComplete ? (int) totalPartsLong : null;
         Upload upload = createUpload(request);
         try {
-            List<String> partIds = new ArrayList<>();
+            List<String> partIds = autoComplete ? null : new ArrayList<>();
             byte[] buffer = new byte[(int) partSize];
             long totalRead = 0;
             int partNumber = 1;
             int read;
+            UploadPart lastPart = null;
             while ((read = readFully(inputStream, buffer)) > 0) {
-                UploadPart part = addUploadPart(upload.getId(), partNumber++, buffer, 0, read);
-                partIds.add(part.getId());
+                UploadPart part = autoComplete
+                        ? addUploadPart(upload.getId(), partNumber++, buffer, 0, read, totalParts, totalBytes)
+                        : addUploadPart(upload.getId(), partNumber++, buffer, 0, read, null, null);
+                if (!autoComplete) {
+                    partIds.add(part.getId());
+                }
+                lastPart = part;
                 totalRead += read;
             }
             if (totalRead != totalBytes) {
                 throw new IllegalStateException("InputStream provided " + totalRead + " bytes but " + totalBytes + " were declared");
             }
-            return completeUpload(upload.getId(), new CompleteUploadRequest(partIds));
+            if (autoComplete) {
+                if (lastPart.getUpload() != null) {
+                    return lastPart.getUpload();
+                }
+                Upload current = getUpload(upload.getId());
+                if ("completed".equals(current.getStatus())) {
+                    return current;
+                }
+                throw new IllegalStateException("Upload did not complete automatically; status=" + current.getStatus());
+            }
+            CompleteUploadRequest completeRequest = new CompleteUploadRequest(partIds);
+            return completeUpload(upload.getId(), completeRequest);
         } catch (IOException e) {
             cancelUploadQuietly(upload.getId());
             throw new IllegalStateException("Failed to upload stream in parts: " + request.getFilename(), e);

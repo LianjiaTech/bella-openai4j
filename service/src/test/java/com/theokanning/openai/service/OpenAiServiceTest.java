@@ -4,6 +4,7 @@ import com.theokanning.openai.OpenAiHttpException;
 import com.theokanning.openai.client.OpenAiApi;
 import com.theokanning.openai.completion.CompletionResult;
 import com.theokanning.openai.upload.CreateUploadRequest;
+import com.theokanning.openai.upload.Upload;
 import com.theokanning.openai.upload.UploadPart;
 import io.reactivex.Single;
 import okhttp3.MediaType;
@@ -20,7 +21,9 @@ import java.io.ByteArrayInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +57,23 @@ public class OpenAiServiceTest {
         assertEquals("param", exception.param);
         assertEquals("code", exception.code);
         assertEquals(401, exception.statusCode);
+    }
+
+    @Test
+    void executeParseUploadFailureDetails() {
+        String errorBody = "{\"error\":{\"message\":\"file already exists\",\"type\":\"invalid_request_error\",\"code\":\"file_already_exists\"},"
+                + "\"part\":{\"id\":\"part_1_etag\",\"upload_id\":\"upload-1\",\"part_number\":1,\"size\":11,\"etag\":\"etag\"},"
+                + "\"upload_status\":\"pending\"}";
+        HttpException httpException = createException(errorBody, 409);
+
+        OpenAiHttpException exception = assertThrows(OpenAiHttpException.class,
+                () -> OpenAiService.execute(Single.error(httpException)));
+
+        assertNotNull(exception.part);
+        assertEquals("part_1_etag", exception.part.getId());
+        assertEquals("upload-1", exception.part.getUploadId());
+        assertEquals(Integer.valueOf(1), exception.part.getPartNumber());
+        assertEquals("pending", exception.uploadStatus);
     }
 
     @Test
@@ -99,6 +119,61 @@ public class OpenAiServiceTest {
         assertSame(expected, actual);
         assertEquals(3, dataPart.getValue().body().contentLength());
         assertArrayEquals(new byte[]{10, 20, 30}, sink.readByteArray());
+    }
+
+    @Test
+    void autoCompleteUploadUsesFinalPartResponse() {
+        OpenAiApi api = mock(OpenAiApi.class);
+        Upload upload = new Upload();
+        upload.setId("upload-1");
+        UploadPart pending = new UploadPart();
+        pending.setId("part-1");
+        UploadPart completed = new UploadPart();
+        completed.setId("part-2");
+        Upload result = new Upload();
+        result.setStatus("completed");
+        completed.setUpload(result);
+        when(api.createUpload(any(CreateUploadRequest.class))).thenReturn(Single.just(upload));
+        when(api.addUploadPart(eq("upload-1"), any(), any(), any(), any()))
+                .thenReturn(Single.just(pending), Single.just(completed));
+
+        CreateUploadRequest request = CreateUploadRequest.builder()
+                .filename("auto.bin")
+                .autoComplete(true)
+                .build();
+        OpenAiService service = new OpenAiService(api);
+
+        Upload actual = service.uploadStreamInParts(request, new ByteArrayInputStream(new byte[]{1, 2}), 2, 1);
+
+        assertSame(result, actual);
+        verify(api, never()).completeUpload(any(), any());
+    }
+
+    @Test
+    void autoCompleteUploadFailureCancelsUpload() {
+        OpenAiApi api = mock(OpenAiApi.class);
+        Upload upload = new Upload();
+        upload.setId("upload-1");
+        UploadPart pendingPart = new UploadPart();
+        Upload pendingUpload = new Upload();
+        pendingUpload.setStatus("pending");
+
+        when(api.createUpload(any(CreateUploadRequest.class))).thenReturn(Single.just(upload));
+        when(api.addUploadPart(eq("upload-1"), any(), any(), any(), any()))
+                .thenReturn(Single.just(pendingPart), Single.just(pendingPart));
+        when(api.getUpload(eq("upload-1"))).thenReturn(Single.just(pendingUpload));
+        when(api.cancelUpload(eq("upload-1"))).thenReturn(Single.just(pendingUpload));
+
+        CreateUploadRequest request = CreateUploadRequest.builder()
+                .filename("auto.bin")
+                .autoComplete(true)
+                .build();
+        OpenAiService service = new OpenAiService(api);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.uploadStreamInParts(request, new ByteArrayInputStream(new byte[]{1, 2}), 2, 1));
+
+        verify(api).cancelUpload(eq("upload-1"));
     }
 
     @Test

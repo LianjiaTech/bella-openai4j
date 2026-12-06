@@ -160,4 +160,48 @@ public class UploadApiTest {
                 request, new java.io.ByteArrayInputStream(new byte[1024]), 2048, PART_SIZE));
         assertTrue(e.getMessage().contains("declared"));
     }
+
+    @Test
+    @Tag("integration")
+    @Order(9)
+    void autoCompleteUpload() {
+        long totalBytes = 6L * 1024 * 1024;
+        byte[] firstPart = new byte[(int) PART_SIZE];
+        byte[] secondPart = new byte[(int) (totalBytes - PART_SIZE)];
+        new Random(43).nextBytes(firstPart);
+        new Random(44).nextBytes(secondPart);
+
+        String spaceCode = System.getenv("CUSTOM_API_SPACE_CODE");
+        CreateUploadRequest.CreateUploadRequestBuilder requestBuilder = CreateUploadRequest.builder()
+                .filename("auto-complete-upload-" + SUFFIX + ".bin")
+                .purpose("assistants")
+                .bytes(totalBytes)
+                .mimeType("application/octet-stream")
+                .autoComplete(true);
+        if (spaceCode != null && !spaceCode.isEmpty()) {
+            requestBuilder.spaceCode(spaceCode);
+        }
+
+        Upload upload = service.createUpload(requestBuilder.build());
+        UploadPart first = service.addUploadPart(upload.getId(), 1, firstPart, 2, totalBytes);
+        assertEquals("pending", first.getUploadStatus());
+        assertNull(first.getUpload());
+
+        UploadPart last = service.addUploadPart(upload.getId(), 2, secondPart, 2, totalBytes);
+        assertEquals("completed", last.getUploadStatus());
+        assertNotNull(last.getUpload());
+        assertEquals("completed", last.getUpload().getStatus());
+        assertNotNull(last.getUpload().getFile());
+        assertEquals(totalBytes, last.getUpload().getFile().getBytes());
+        if (spaceCode != null && !spaceCode.isEmpty()) {
+            assertEquals(spaceCode, last.getUpload().getFile().getSpaceCode());
+        }
+
+        Upload reread = service.getUpload(upload.getId());
+        assertEquals("completed", reread.getStatus());
+        assertNotNull(reread.getFile());
+        assertEquals(totalBytes, reread.getFile().getBytes());
+        System.out.println("[autoCompleteUpload] uploadId=" + upload.getId()
+                + " fileId=" + reread.getFile().getId());
+    }
 }
