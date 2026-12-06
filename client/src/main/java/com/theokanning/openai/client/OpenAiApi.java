@@ -246,6 +246,17 @@ public interface OpenAiApi {
                                      @Part("part_number") RequestBody partNumber,
                                      @Part MultipartBody.Part data);
 
+    @Multipart
+    @POST("uploads/{upload_id}/parts")
+    Single<UploadPart> addUploadPart(@Path("upload_id") String uploadId,
+                                     @Part("part_number") RequestBody partNumber,
+                                     @Part("total_parts") RequestBody totalParts,
+                                     @Part("total_bytes") RequestBody totalBytes,
+                                     @Part MultipartBody.Part data);
+
+    @GET("uploads/{upload_id}")
+    Single<Upload> getUpload(@Path("upload_id") String uploadId);
+
     @POST("uploads/{upload_id}/complete")
     Single<Upload> completeUpload(@Path("upload_id") String uploadId,
                                   @Body CompleteUploadRequest request);

@@ -2,6 +2,7 @@
   "filename": "training_examples.jsonl",
   "purpose": "fine-tune",
   "bytes": 2147483648,
+  "auto_complete": true,
   "mime_type": "text/jsonl",
   "space_code": "space-001",
   "ancestor_id": "file-dir123",

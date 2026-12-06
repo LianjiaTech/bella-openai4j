@@ -49,4 +49,15 @@ public class UploadPart {
      * The etag of this Part returned by the underlying storage.
      */
     String etag;
+
+    /**
+     * The current status of the parent Upload.
+     */
+    @JsonProperty("upload_status")
+    String uploadStatus;
+
+    /**
+     * The completed Upload when automatic completion finishes with this Part.
+     */
+    Upload upload;
 }

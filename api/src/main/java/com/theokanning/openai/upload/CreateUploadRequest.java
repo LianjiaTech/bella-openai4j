@@ -39,6 +39,12 @@ public class CreateUploadRequest {
     Long bytes;
 
     /**
+     * Whether the server should automatically complete the upload after all parts are received.
+     */
+    @JsonProperty("auto_complete")
+    Boolean autoComplete;
+
+    /**
      * The MIME type of the file, e.g. "text/plain".
      */
     @JsonProperty("mime_type")
