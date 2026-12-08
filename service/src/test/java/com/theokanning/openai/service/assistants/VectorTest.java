@@ -8,8 +8,13 @@ import com.theokanning.openai.assistants.vector_store.VectorStoreRequest;
 import com.theokanning.openai.service.OpenAiService;
 import org.junit.jupiter.api.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,14 +33,17 @@ public class VectorTest {
     static String fileId;
 
     @BeforeAll
-    static void uploadFile() {
-        //上传文件
-        fileId = service.uploadFile("assistants", "src/test/resources/田山歌中艺术特征及其共生性特征探析.txt").getId();
+    static void uploadFile() throws IOException {
+        try (InputStream content = Files.newInputStream(Paths.get("src/test/resources/田山歌中艺术特征及其共生性特征探析.txt"))) {
+            fileId = service.uploadFile("assistants", content, "vector-" + UUID.randomUUID() + ".txt").getId();
+        }
     }
 
     @AfterAll
     static void deleteTestData() {
-        service.deleteFile(fileId);
+        if (fileId != null) {
+            service.deleteFile(fileId);
+        }
     }
 
 
