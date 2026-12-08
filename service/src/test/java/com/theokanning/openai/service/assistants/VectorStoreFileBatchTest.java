@@ -1,6 +1,5 @@
 package com.theokanning.openai.service.assistants;
 
-import com.theokanning.openai.DeleteResult;
 import com.theokanning.openai.ListSearchParameters;
 import com.theokanning.openai.assistants.vector_store.VectorStore;
 import com.theokanning.openai.assistants.vector_store.VectorStoreRequest;
@@ -10,8 +9,13 @@ import com.theokanning.openai.assistants.vector_store_file_batch.VectorStoreFile
 import com.theokanning.openai.service.OpenAiService;
 import org.junit.jupiter.api.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,10 +33,9 @@ public class VectorStoreFileBatchTest {
     static List<String> fileIds = new ArrayList<>();
 
     @BeforeAll
-    static void uploadFile() {
-        //上传文件
-        fileIds.add(service.uploadFile("assistants", "src/test/resources/田山歌中艺术特征及其共生性特征探析.txt").getId());
-        fileIds.add(service.uploadFile("assistants", "src/test/resources/useexapmle.txt").getId());
+    static void uploadFile() throws IOException {
+        uploadFixture("田山歌中艺术特征及其共生性特征探析.txt");
+        uploadFixture("useexapmle.txt");
 
         VectorStoreRequest request = VectorStoreRequest.builder()
                 .name("vector_store_file_batch_test")
@@ -42,11 +45,22 @@ public class VectorStoreFileBatchTest {
         vectorStoreId = vectorStore.getId();
     }
 
+    private static void uploadFixture(String filename) throws IOException {
+        try (InputStream content = Files.newInputStream(Paths.get("src/test/resources", filename))) {
+            fileIds.add(service.uploadFile("assistants", content, "vector-batch-" + UUID.randomUUID() + ".txt").getId());
+        }
+    }
+
     @AfterAll
     static void deleteTestData() {
-        DeleteResult deleteResult = service.deleteVectorStore(vectorStoreId);
-        for (String fileId : fileIds) {
-            service.deleteFile(fileId);
+        try {
+            if (vectorStoreId != null) {
+                service.deleteVectorStore(vectorStoreId);
+            }
+        } finally {
+            for (String fileId : fileIds) {
+                service.deleteFile(fileId);
+            }
         }
     }
 
