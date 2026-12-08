@@ -165,7 +165,7 @@ public class UploadApiTest {
     @Tag("integration")
     @Order(9)
     void autoCompleteUpload() {
-        long totalBytes = 6L * 1024 * 1024;
+        int totalBytes = 6 * 1024 * 1024;
         byte[] firstPart = new byte[(int) PART_SIZE];
         byte[] secondPart = new byte[(int) (totalBytes - PART_SIZE)];
         new Random(43).nextBytes(firstPart);
@@ -175,7 +175,7 @@ public class UploadApiTest {
         CreateUploadRequest.CreateUploadRequestBuilder requestBuilder = CreateUploadRequest.builder()
                 .filename("auto-complete-upload-" + SUFFIX + ".bin")
                 .purpose("assistants")
-                .bytes(totalBytes)
+                .bytes((long) totalBytes)
                 .mimeType("application/octet-stream")
                 .autoComplete(true);
         if (spaceCode != null && !spaceCode.isEmpty()) {
@@ -183,11 +183,11 @@ public class UploadApiTest {
         }
 
         Upload upload = service.createUpload(requestBuilder.build());
-        UploadPart first = service.addUploadPart(upload.getId(), 1, firstPart, 2, totalBytes);
+        UploadPart first = service.addUploadPartWithTotals(upload.getId(), 1, firstPart, 2, totalBytes);
         assertEquals("pending", first.getUploadStatus());
         assertNull(first.getUpload());
 
-        UploadPart last = service.addUploadPart(upload.getId(), 2, secondPart, 2, totalBytes);
+        UploadPart last = service.addUploadPartWithTotals(upload.getId(), 2, secondPart, 2, totalBytes);
         assertEquals("completed", last.getUploadStatus());
         assertNotNull(last.getUpload());
         assertEquals("completed", last.getUpload().getStatus());

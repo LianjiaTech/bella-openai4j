@@ -9,6 +9,7 @@ import com.theokanning.openai.upload.UploadPart;
 import io.reactivex.Single;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 import okhttp3.ResponseBody;
 import okio.Buffer;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,28 @@ public class OpenAiServiceTest {
         assertSame(expected, actual);
         assertEquals(3, dataPart.getValue().body().contentLength());
         assertArrayEquals(new byte[]{10, 20, 30}, sink.readByteArray());
+    }
+
+    @Test
+    void addUploadPartSendsFullBufferWithIntegerTotals() throws Exception {
+        OpenAiApi api = mock(OpenAiApi.class);
+        UploadPart expected = new UploadPart();
+        when(api.addUploadPart(eq("upload-1"), any(), any(), any(), any())).thenReturn(Single.just(expected));
+        OpenAiService service = new OpenAiService(api);
+        byte[] data = {10, 20, 30};
+
+        assertSame(expected, service.addUploadPartWithTotals("upload-1", 1, data, 1, data.length));
+
+        ArgumentCaptor<RequestBody> totals = ArgumentCaptor.forClass(RequestBody.class);
+        ArgumentCaptor<MultipartBody.Part> part = ArgumentCaptor.forClass(MultipartBody.Part.class);
+        verify(api).addUploadPart(eq("upload-1"), any(), totals.capture(), totals.capture(), part.capture());
+        Buffer sink = new Buffer();
+        totals.getAllValues().get(0).writeTo(sink);
+        assertEquals("1", sink.readUtf8());
+        totals.getAllValues().get(1).writeTo(sink);
+        assertEquals("3", sink.readUtf8());
+        part.getValue().body().writeTo(sink);
+        assertArrayEquals(data, sink.readByteArray());
     }
 
     @Test
