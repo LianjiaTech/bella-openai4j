@@ -805,16 +805,16 @@ public class OpenAiService {
     /**
      * Add a Part and provide the total part count and byte count used for automatic completion.
      */
-    public UploadPart addUploadPart(String uploadId, int partNumber, byte[] data,
-                                    Integer totalParts, Long totalBytes) {
-        return addUploadPartInternal(uploadId, partNumber, data, 0, data.length, totalParts, totalBytes);
+    public UploadPart addUploadPartWithTotals(String uploadId, int partNumber, byte[] data,
+                                              int totalParts, long totalBytes) {
+        return addUploadPartWithTotals(uploadId, partNumber, data, 0, data.length, totalParts, totalBytes);
     }
 
     /**
      * Add a range of a byte buffer and provide the total part count and byte count used for automatic completion.
      */
-    public UploadPart addUploadPart(String uploadId, int partNumber, byte[] data,
-                                    int offset, int byteCount, Integer totalParts, Long totalBytes) {
+    public UploadPart addUploadPartWithTotals(String uploadId, int partNumber, byte[] data,
+                                              int offset, int byteCount, int totalParts, long totalBytes) {
         return addUploadPartInternal(uploadId, partNumber, data, offset, byteCount, totalParts, totalBytes);
     }
 
@@ -916,7 +916,6 @@ public class OpenAiService {
             throw new IllegalArgumentException("auto-complete uploads require a positive byte count and at most "
                     + Integer.MAX_VALUE + " parts");
         }
-        Integer totalParts = autoComplete ? (int) totalPartsLong : null;
         Upload upload = createUpload(request);
         try {
             List<String> partIds = autoComplete ? null : new ArrayList<>();
@@ -927,8 +926,8 @@ public class OpenAiService {
             UploadPart lastPart = null;
             while ((read = readFully(inputStream, buffer)) > 0) {
                 UploadPart part = autoComplete
-                        ? addUploadPart(upload.getId(), partNumber++, buffer, 0, read, totalParts, totalBytes)
-                        : addUploadPart(upload.getId(), partNumber++, buffer, 0, read, null, null);
+                        ? addUploadPartWithTotals(upload.getId(), partNumber++, buffer, 0, read, (int) totalPartsLong, totalBytes)
+                        : addUploadPart(upload.getId(), partNumber++, buffer, 0, read);
                 if (!autoComplete) {
                     partIds.add(part.getId());
                 }
