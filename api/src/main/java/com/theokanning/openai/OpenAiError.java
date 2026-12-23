@@ -17,6 +17,13 @@ public class OpenAiError {
     public OpenAiErrorDetails error;
 
     /**
+     * Backward-compatible constructor for standard OpenAI error responses.
+     */
+    public OpenAiError(OpenAiErrorDetails error) {
+        this.error = error;
+    }
+
+    /**
      * 自动完成失败时，服务端返回的已上传分片。
      */
     public UploadPart part;

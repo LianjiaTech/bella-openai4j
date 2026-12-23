@@ -53,8 +53,17 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class JsonTest {
+
+    @org.junit.jupiter.api.Test
+    void openAiErrorRetainsSingleArgumentConstructor() {
+        OpenAiError.OpenAiErrorDetails details = new OpenAiError.OpenAiErrorDetails();
+        OpenAiError error = new OpenAiError(details);
+
+        assertSame(details, error.error);
+    }
 
     @ParameterizedTest
     @ValueSource(classes = {
